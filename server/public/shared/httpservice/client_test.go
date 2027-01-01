@@ -226,6 +226,47 @@ func TestUserAgentIsSet(t *testing.T) {
 	require.NoError(t, err, "Do failed", err)
 }
 
+type roundTripperFunc func(req *http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestUserAgentForX(t *testing.T) {
+	originalUserAgent := defaultUserAgent
+	defaultUserAgent = "Mattermost-Bot/1.1"
+	t.Cleanup(func() { defaultUserAgent = originalUserAgent })
+
+	const xUserAgent = "Mattermost-Bot/1.1 (like Discordbot/2.0)"
+
+	for requestURL, expected := range map[string]string{
+		"https://x.com/user/status/1?s=46":         xUserAgent,
+		"https://X.com:443/user/status/1":          xUserAgent,
+		"https://www.x.com/user/status/1":          xUserAgent,
+		"https://mobile.twitter.com/user/status/1": xUserAgent,
+		"https://twitter.com/user/status/1":        xUserAgent,
+		"https://api.x.com/2/tweets":               defaultUserAgent,
+		"https://notx.com/":                        defaultUserAgent,
+		"https://x.com.example.com/":               defaultUserAgent,
+		"https://example.com/?u=https://x.com/":    defaultUserAgent,
+	} {
+		t.Run(requestURL, func(t *testing.T) {
+			var actual string
+			transport := &MattermostTransport{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				actual = req.UserAgent()
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
+			})}
+
+			req, err := http.NewRequest(http.MethodGet, requestURL, nil)
+			require.NoError(t, err)
+
+			_, err = transport.RoundTrip(req)
+			require.NoError(t, err)
+			assert.Equal(t, expected, actual)
+		})
+	}
+}
+
 func NewHTTPClient(transport http.RoundTripper) *http.Client {
 	return &http.Client{
 		Transport: transport,
