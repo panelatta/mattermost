@@ -2013,3 +2013,16 @@ label {
         font-size: 16px;
     }
 }
+
+// iOS zooms the page in when a field with text smaller than 16px is focused and doesn't zoom back out afterwards.
+// The rule above loses to any class that sets a font size, such as .form-control, so it has to be forced on iOS, which
+// is the only platform that supports -webkit-touch-callout. .textbox-edit-area is also used by the hidden element that
+// AutosizeTextarea measures, which must match its textarea.
+@supports (-webkit-touch-callout: none) {
+    select,
+    textarea,
+    input,
+    .textbox-edit-area {
+        font-size: 16px !important;
+    }
+}
